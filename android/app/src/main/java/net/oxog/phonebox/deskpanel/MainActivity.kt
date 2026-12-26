@@ -1674,7 +1674,7 @@ class MainActivity : Activity(), SensorEventListener {
         return "if(window.top===window){window.__phoneboxKey='$bridgeKey';window.__phoneboxLanguages=$languages;window.__phoneboxStamp=$stamp;$safeClass}"
     }
 
-    private fun loadPanel() = web.loadUrl("$PANEL_ORIGIN/assets/www/index.html")
+    private fun loadPanel() = web.loadUrl("$PANEL_ORIGIN/assets/www/bento.html")
 
     // The Camera widget's enlarged picture of the computer's screen, decoded here (ScreenVideoPlayer) on a surface under
     // the panel, which turns see-through there and keeps its buttons on top

@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>PhoneBox · Bento</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#09090b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="stylesheet" href="./bento.css">
+</head>
+<body>
+<div class="shell" id="shell">
+  <!-- Slim Top Bar (28px) -->
+  <header class="topbar">
+    <div class="tb-left">
+      <span class="status-dot" id="statusDot" title="Agent connection"></span>
+      <span class="tb-host" id="hostName">PC</span>
+      <span class="tb-sep">·</span>
+      <span class="tb-meta mono" id="hostUptime">--</span>
+      <span class="tb-pill mono" id="topPing">-- ms</span>
+    </div>
+
+    <nav class="seg" aria-label="Dashboard views">
+      <button type="button" class="seg-btn active" data-view="0">Overview</button>
+      <button type="button" class="seg-btn" data-view="1">Telemetry</button>
+      <button type="button" class="seg-btn" data-view="2">AI &amp; Deck</button>
+    </nav>
+
+    <div class="tb-right">
+      <span class="tb-pill mono bat-pill" id="phoneBat" hidden>--%</span>
+      <button type="button" class="tb-icon" id="nightBtn" title="Night Dim Mode" aria-label="Night mode">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+      </button>
+      <a class="tb-text-btn" id="classicBtn" href="./index.html" title="Switch to classic PhoneBox UI">Classic</a>
+      <button type="button" class="tb-icon" id="connBtn" title="Connection / Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Horizontal 3-view pager -->
+  <main class="pager" id="pager">
+    <!-- VIEW 0: OVERVIEW (12x6 Bento) -->
+    <section class="view active" data-view="0">
+      <div class="bento-grid">
+        <!-- Clock + Weather + Pomodoro -->
+        <article class="card span-c4 span-r4 clock-card">
+          <div class="clock-top">
+            <div class="clock-row">
+              <span class="clock-hm mono" id="clockHM">--:--</span>
+              <span class="clock-sec mono" id="clockSec">:--</span>
+            </div>
+            <div class="clock-date" id="clockDate">---</div>
+          </div>
+
+          <div class="wx-strip">
+            <span class="wx-ico" id="wxIcon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+            </span>
+            <span class="wx-temp mono" id="wxTemp">--°</span>
+            <div class="wx-info">
+              <span class="wx-desc" id="wxDesc">Loading weather</span>
+              <span class="wx-sub"><span id="wxCity">--</span> · <span class="mono" id="wxRange">--/--°</span></span>
+            </div>
+          </div>
+
+          <div class="pomo-mini">
+            <button type="button" class="pomo-tag" id="pomoMode" title="Switch Focus / Break">FOCUS</button>
+            <span class="pomo-time mono" id="pomoTime">25:00</span>
+            <div class="pomo-actions">
+              <button type="button" class="mini-btn primary" id="pomoToggle" aria-label="Start or pause timer">Start</button>
+              <button type="button" class="mini-btn" id="pomoReset" title="Reset timer" aria-label="Reset">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- CPU Card -->
+        <article class="card span-c4 span-r2 metric-card" data-accent="teal">
+          <div class="card-head">
+            <span class="eyebrow">CPU</span>
+            <span class="temp-pill mono" id="cpuTemp">--°C</span>
+          </div>
+          <div class="metric-row">
+            <div class="metric-main">
+              <span class="metric-val mono" id="cpuPct">--</span><span class="metric-unit mono">%</span>
+            </div>
+            <span class="metric-sub mono" id="cpuSub">Waiting…</span>
+          </div>
+          <div class="spark-wrap" id="cpuSpark"></div>
+        </article>
+
+        <!-- AI Coding Monitor -->
+        <article class="card span-c4 span-r4 ai-card">
+          <div class="card-head">
+            <span class="eyebrow">AI CODING</span>
+            <span class="count-pill mono" id="aiCount">0 active</span>
+          </div>
+          <div class="ai-list" id="aiList">
+            <div class="empty-note">Fetching quotas &amp; sessions…</div>
+          </div>
+        </article>
+
+        <!-- GPU Card -->
+        <article class="card span-c4 span-r2 metric-card" data-accent="indigo">
+          <div class="card-head">
+            <span class="eyebrow">GPU</span>
+            <span class="temp-pill mono" id="gpuTemp">--°C</span>
+          </div>
+          <div class="metric-row">
+            <div class="metric-main">
+              <span class="metric-val mono" id="gpuPct">--</span><span class="metric-unit mono">%</span>
+            </div>
+            <span class="metric-sub mono" id="gpuSub">Warming…</span>
+          </div>
+          <div class="spark-wrap" id="gpuSpark"></div>
+        </article>
+
+        <!-- Media & Audio Card -->
+        <article class="card span-c4 span-r2 media-card">
+          <div class="media-top">
+            <div class="media-meta">
+              <div class="media-title" id="mediaTitle">No media playing</div>
+              <div class="media-artist" id="mediaArtist">Master audio ready</div>
+            </div>
+            <div class="media-btns">
+              <button type="button" class="sq-btn" id="mediaPrev" aria-label="Previous">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+              </button>
+              <button type="button" class="sq-btn accent" id="mediaPlay" aria-label="Play or pause">
+                <svg viewBox="0 0 24 24" fill="currentColor" id="mediaPlayIco"><path d="M8 5v14l11-7z"/></svg>
+              </button>
+              <button type="button" class="sq-btn" id="mediaNext" aria-label="Next">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="vol-row">
+            <button type="button" class="vol-mute" id="volMute" aria-label="Toggle mute">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="volIco"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+            </button>
+            <input type="range" id="volSlider" min="0" max="100" value="50" aria-label="Master volume">
+            <span class="vol-val mono" id="volVal">--%</span>
+          </div>
+        </article>
+
+        <!-- RAM / Disk / Net Card -->
+        <article class="card span-c4 span-r2 mem-card">
+          <div class="card-head">
+            <span class="eyebrow">MEMORY</span>
+            <span class="mono mem-head-val" id="ramPct">--%</span>
+          </div>
+          <div class="bar-label-row">
+            <span class="mono" id="ramVal">-- / -- GB</span>
+            <span class="mono muted" id="swapVal">Swap --</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill emerald" id="ramBar" style="width:0%"></div></div>
+          <div class="mini-telemetry">
+            <div class="mt-item"><span class="mt-k">DISK</span><span class="mt-v mono" id="ovDisk">--</span></div>
+            <div class="mt-item"><span class="mt-k">DOWN</span><span class="mt-v mono sky" id="ovDown">--</span></div>
+            <div class="mt-item"><span class="mt-k">UP</span><span class="mt-v mono amber" id="ovUp">--</span></div>
+            <div class="mt-item"><span class="mt-k">PING</span><span class="mt-v mono" id="ovPing">--</span></div>
+          </div>
+        </article>
+
+        <!-- Quick Deck 2x2 -->
+        <article class="card span-c4 span-r2 deck-mini-card">
+          <div class="quick-deck" id="quickDeck">
+            <div class="empty-note">Loading shortcuts…</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- VIEW 1: TELEMETRY (12x6 Deep Hardware Bento) -->
+    <section class="view" data-view="1">
+      <div class="bento-grid tel-grid">
+        <!-- CPU Detailed -->
+        <article class="card span-c6 span-r3 tel-card" data-accent="teal">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">PROCESSOR</span>
+              <div class="tel-name" id="telCpuName">--</div>
+            </div>
+            <div class="tel-right">
+              <span class="temp-pill mono" id="telCpuTemp">--°C</span>
+              <span class="tel-big mono" id="telCpuPct">--%</span>
+            </div>
+          </div>
+          <div class="tel-meta mono" id="telCpuMeta">RAM -- · Swap -- · Uptime --</div>
+          <div class="spark-wrap tall" id="telCpuSpark"></div>
+        </article>
+
+        <!-- GPU Detailed -->
+        <article class="card span-c6 span-r3 tel-card" data-accent="indigo">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">GRAPHICS</span>
+              <div class="tel-name" id="telGpuName">--</div>
+            </div>
+            <div class="tel-right">
+              <span class="temp-pill mono" id="telGpuTemp">--°C</span>
+              <span class="tel-big mono" id="telGpuPct">--%</span>
+            </div>
+          </div>
+          <div class="tel-meta mono" id="telGpuMeta">Power -- · Clock -- · Mem --</div>
+          <div class="bar-label-row compact">
+            <span class="muted">VRAM</span>
+            <span class="mono" id="telGpuVramText">-- / -- GB</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill indigo" id="telGpuVramBar" style="width:0%"></div></div>
+          <div class="spark-wrap mid" id="telGpuSpark"></div>
+        </article>
+
+        <!-- Disks -->
+        <article class="card span-c4 span-r3 list-card">
+          <div class="card-head">
+            <span class="eyebrow">STORAGE</span>
+            <span class="tb-meta mono" id="telDiskCount">-- vol</span>
+          </div>
+          <div class="scroll-list" id="telDisks">
+            <div class="empty-note">Waiting for disk metrics…</div>
+          </div>
+        </article>
+
+        <!-- Network & Ping -->
+        <article class="card span-c4 span-r3 tel-card" data-accent="sky">
+          <div class="card-head">
+            <span class="eyebrow">NETWORK</span>
+            <span class="tb-pill mono" id="telPing">-- ms</span>
+          </div>
+          <div class="net-stats">
+            <div><span class="eyebrow">DOWN</span><div class="net-num mono sky" id="telDown">--</div></div>
+            <div><span class="eyebrow">UP</span><div class="net-num mono amber" id="telUp">--</div></div>
+          </div>
+          <div class="tel-meta mono" id="telLoss">Loss --% · Avg -- ms</div>
+          <div class="spark-wrap mid" id="telNetSpark"></div>
+        </article>
+
+        <!-- Top Processes -->
+        <article class="card span-c4 span-r3 list-card">
+          <div class="card-head">
+            <span class="eyebrow">PROCESSES</span>
+            <span class="tb-meta mono">TOP 6</span>
+          </div>
+          <div class="proc-list" id="telProcs">
+            <div class="empty-note">Open Telemetry to load…</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- VIEW 2: AI & DECK (12x6) -->
+    <section class="view" data-view="2">
+      <div class="bento-grid">
+        <!-- Expanded AI Quotas + Sessions -->
+        <article class="card span-c6 span-r6 list-card">
+          <div class="card-head">
+            <span class="eyebrow">AI QUOTAS &amp; SESSIONS</span>
+            <button type="button" class="mini-btn" id="aiRefreshBtn">Refresh</button>
+          </div>
+          <div class="ai-expanded" id="aiExpanded">
+            <div class="empty-note">Loading provider quotas…</div>
+          </div>
+          <div class="section-divider"></div>
+          <div class="card-head tight">
+            <span class="eyebrow">LIVE SESSIONS</span>
+            <span class="count-pill mono" id="sessCount">0</span>
+          </div>
+          <div class="sess-list" id="aiSessions">
+            <div class="empty-note">No active coding sessions.</div>
+          </div>
+        </article>
+
+        <!-- Full Control Deck -->
+        <article class="card span-c6 span-r3 deck-full-card">
+          <div class="card-head">
+            <span class="eyebrow">CONTROL DECK</span>
+            <button type="button" class="mini-btn" id="deckRefresh">Sync</button>
+          </div>
+          <div class="full-deck" id="fullDeck">
+            <div class="empty-note">No shortcuts configured.</div>
+          </div>
+        </article>
+
+        <!-- Calendar -->
+        <article class="card span-c3 span-r3 list-card">
+          <div class="card-head">
+            <span class="eyebrow">CALENDAR</span>
+          </div>
+          <div class="cal-list" id="calList">
+            <div class="empty-note">No upcoming events.</div>
+          </div>
+        </article>
+
+        <!-- Expanded Pomodoro -->
+        <article class="card span-c3 span-r3 pomo-full-card">
+          <div class="card-head">
+            <span class="eyebrow">POMODORO</span>
+            <span class="pomo-tag" id="pomoBigMode">FOCUS</span>
+          </div>
+          <div class="pomo-big mono" id="pomoBig">25:00</div>
+          <div class="pomo-presets">
+            <button type="button" class="preset-btn active" data-min="25" data-label="FOCUS">25m</button>
+            <button type="button" class="preset-btn" data-min="50" data-label="DEEP">50m</button>
+            <button type="button" class="preset-btn" data-min="5" data-label="BREAK">5m</button>
+          </div>
+          <div class="pomo-big-actions">
+            <button type="button" class="mini-btn primary grow" id="pomoBigToggle">Start</button>
+            <button type="button" class="mini-btn" id="pomoBigReset">Reset</button>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Floating AI Approval Modal -->
+<div class="modal-backdrop" id="approvalModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <span class="ap-badge" id="apSource">AI AGENT</span>
+      <span class="tb-meta mono" id="apCount">1 waiting</span>
+    </div>
+    <div class="ap-project" id="apProject">--</div>
+    <div class="ap-tool mono" id="apTool">--</div>
+    <pre class="ap-detail mono" id="apDetail"></pre>
+    <div class="ap-actions">
+      <button type="button" class="ap-btn deny" id="apDeny">Deny</button>
+      <button type="button" class="ap-btn always" id="apAlways" hidden>Always</button>
+      <button type="button" class="ap-btn allow" id="apAllow">Allow</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pure Black Night / Dim Overlay -->
+<div class="night-overlay" id="nightOverlay" hidden>
+  <div class="night-clock mono" id="nightClock">--:--</div>
+  <div class="night-date" id="nightDate">---</div>
+  <div class="night-hint">Tap anywhere to wake</div>
+</div>
+
+<!-- Toast Feedback -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="./bento.js"></script>
+</body>
+</html>

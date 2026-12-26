@@ -644,6 +644,7 @@ app.MapGet("/panel/{*file}", (string? file, HttpRequest req) =>
     if (PanelFiles.ContentType(file) is not { } type) return Results.NotFound();
     return AppPaths.Resource("www/" + file) is { } s ? Results.Stream(s, type) : Results.NotFound();
 });
+app.MapGet("/bento", () => Results.Redirect("/panel/bento.html"));
 // The page that shares a browser tab with a Camera widget (Settings › General › Cameras › Share a tab); local port only
 app.MapGet("/cast", (HttpRequest req) =>
 {
