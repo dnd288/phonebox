@@ -1,5 +1,5 @@
-// PhoneBox Bento Dashboard — Minimalist Dark / Bento UI
-// Talks directly to PhoneBox.Agent API/SSE (auto-detects Android WebView proxy vs local /panel/).
+// PhoneBox Bento Dashboard v3 — Minimalist Dark / Bento UI
+// Chart-free hardware stack, BIG AI Coding monitor, BIG Pomodoro (AUTO 08:25 default).
 
 const IN_ANDROID = typeof window.Android !== 'undefined' || location.host === 'appassets.androidplatform.net';
 const API = IN_ANDROID ? '/agent/api' : '/api';
@@ -35,24 +35,14 @@ async function apiFetch(path, opts = {}) {
 let curView = 0;
 let cfg = null;
 let cfgVersion = null;
-let lastState = null;
 let lastWork = { sessions: [] };
 let lastQuotas = [];
 let lastApprovals = [];
 let lastStateAt = 0;
 let streamOn = false;
 let nightActive = false;
-let volDragUntil = 0;
-let volDebounce = null;
+let pomoFullscreen = false;
 let toastTimer = null;
-
-const MAX_POINTS = 40;
-const hist = {
-  cpu: Array(MAX_POINTS).fill(0),
-  gpu: Array(MAX_POINTS).fill(0),
-  down: Array(MAX_POINTS).fill(0),
-  up: Array(MAX_POINTS).fill(0),
-};
 
 // ---------------- Toast ----------------
 function toast(msg, ms = 1800) {
@@ -73,6 +63,12 @@ function fmtRate(bps) {
   return n.toFixed(0) + 'B/s';
 }
 
+function fmtSizeGB(gb) {
+  const n = Number(gb) || 0;
+  if (n >= 1000) return `${(n / 1024).toFixed(1)}T`;
+  return `${Math.round(n)}G`;
+}
+
 function fmtUptime(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
   const d = Math.floor(s / 86400);
@@ -81,6 +77,20 @@ function fmtUptime(sec) {
   if (d > 0) return `${d}d ${h}h`;
   if (h > 0) return `${h}h ${m}m`;
   return `${m}m`;
+}
+
+function fmtHHMM(minOfDay) {
+  const m = ((Math.round(minOfDay) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+function fmtCountdown(sec) {
+  const total = Math.max(0, Math.ceil(sec));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 function fmtReset(resetsAt, fallback) {
@@ -108,44 +118,6 @@ function setTempPill(el, temp) {
   el.className = 'temp-pill mono' + (t >= 85 ? ' hot' : t >= 70 ? ' warm' : '');
 }
 
-function pushHist(key, val) {
-  const arr = hist[key];
-  arr.push(Number.isFinite(val) ? Math.max(0, val) : 0);
-  if (arr.length > MAX_POINTS) arr.shift();
-}
-
-function svgSpark(series, stroke, fillId, maxVal = 100, secondSeries = null, stroke2 = null) {
-  const w = 240;
-  const h = 48;
-  const padY = 3;
-  const top = Math.max(maxVal, ...series, ...(secondSeries || []), 1);
-  const toPts = (arr) => arr.map((v, i) => {
-    const x = (i / Math.max(1, arr.length - 1)) * w;
-    const y = h - padY - (Math.min(top, Math.max(0, v)) / top) * (h - padY * 2);
-    return [x, y];
-  });
-  const pts = toPts(series);
-  const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-  const areaD = `${pathD} L${w},${h} L0,${h} Z`;
-  let extra = '';
-  if (secondSeries && stroke2) {
-    const pts2 = toPts(secondSeries);
-    const d2 = pts2.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-    extra = `<path d="${d2}" fill="none" stroke="${stroke2}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" opacity="0.88"/>`;
-  }
-  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-    <defs>
-      <linearGradient id="${fillId}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${stroke}" stop-opacity="0.28"/>
-        <stop offset="100%" stop-color="${stroke}" stop-opacity="0.01"/>
-      </linearGradient>
-    </defs>
-    <path d="${areaD}" fill="url(#${fillId})"/>
-    <path d="${pathD}" fill="none" stroke="${stroke}" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
-    ${extra}
-  </svg>`;
-}
-
 // ---------------- Clock ----------------
 function tickClock() {
   const now = new Date();
@@ -159,60 +131,150 @@ function tickClock() {
   $('clockDate').textContent = dateStr;
   $('nightClock').textContent = hm;
   $('nightDate').textContent = dateStr;
-  tickPomodoro();
+  $('poClock').textContent = `${hm}:${ss}`;
+  tickPomodoro(now);
 }
 
-// ---------------- Pomodoro ----------------
-const POMO_KEY = 'pb-bento-pomo';
+// ---------------- Pomodoro (AUTO 08:25 schedule by default) ----------------
+const POMO_KEY = 'pb-bento-pomo-v2';
+const DEFAULT_START_MIN = 8 * 60 + 25; // 08:25
+
 let pomo = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem(POMO_KEY) || 'null');
-    if (saved && Number.isFinite(saved.remaining)) return saved;
+    if (saved && typeof saved.auto === 'boolean' && Number.isFinite(saved.focusMin)) return saved;
   } catch (_) {}
-  return { mode: 'FOCUS', duration: 25 * 60, remaining: 25 * 60, running: false, endAt: 0 };
+  return {
+    auto: true,
+    startMinOfDay: DEFAULT_START_MIN,
+    focusMin: 25,
+    breakMin: 5,
+    phase: 'FOCUS',
+    session: 1,
+    duration: 25 * 60,
+    remaining: 25 * 60,
+    pct: 0,
+    running: true,
+    endAt: 0,
+  };
 })();
+
+let lastAutoKey = null;
 
 function savePomo() {
   try { localStorage.setItem(POMO_KEY, JSON.stringify(pomo)); } catch (_) {}
 }
 
-function renderPomo() {
-  const sec = Math.max(0, Math.ceil(pomo.remaining));
-  const m = String(Math.floor(sec / 60)).padStart(2, '0');
-  const s = String(sec % 60).padStart(2, '0');
-  const txt = `${m}:${s}`;
-  $('pomoTime').textContent = txt;
-  $('pomoBig').textContent = txt;
-  const isBreak = pomo.mode === 'BREAK';
-  $('pomoMode').textContent = pomo.mode;
-  $('pomoMode').className = 'pomo-tag' + (isBreak ? ' break' : '');
-  $('pomoBigMode').textContent = pomo.mode;
-  $('pomoBigMode').className = 'pomo-tag' + (isBreak ? ' break' : '');
-  const lbl = pomo.running ? 'Pause' : 'Start';
-  $('pomoToggle').textContent = lbl;
-  $('pomoBigToggle').textContent = lbl;
+function computeAuto(now) {
+  const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  const startSec = (((Math.round(pomo.startMinOfDay) % 1440) + 1440) % 1440) * 60;
+  const focusSec = Math.max(60, pomo.focusMin * 60);
+  const breakSec = Math.max(60, pomo.breakMin * 60);
+  const cycleSec = focusSec + breakSec;
+
+  if (nowSec < startSec) {
+    return { phase: 'WAIT', session: 0, remaining: startSec - nowSec, duration: startSec - nowSec, pct: 0 };
+  }
+  const elapsed = nowSec - startSec;
+  const session = Math.floor(elapsed / cycleSec) + 1;
+  const inCycle = elapsed % cycleSec;
+  if (inCycle < focusSec) {
+    return { phase: 'FOCUS', session, remaining: focusSec - inCycle, duration: focusSec, pct: (inCycle / focusSec) * 100 };
+  }
+  const bElapsed = inCycle - focusSec;
+  return { phase: 'BREAK', session, remaining: breakSec - bElapsed, duration: breakSec, pct: (bElapsed / breakSec) * 100 };
 }
 
-function tickPomodoro() {
-  if (!pomo.running) return;
-  const rem = Math.max(0, (pomo.endAt - Date.now()) / 1000);
-  pomo.remaining = rem;
-  if (rem <= 0) {
-    pomo.running = false;
-    callBridge('buzz', 250);
-    toast(`${pomo.mode} timer complete`, 3000);
-    const nextBreak = pomo.mode !== 'BREAK';
-    pomo.mode = nextBreak ? 'BREAK' : 'FOCUS';
-    pomo.duration = nextBreak ? 5 * 60 : 25 * 60;
-    pomo.remaining = pomo.duration;
-    savePomo();
+function tickPomodoro(now = new Date()) {
+  if (pomo.auto) {
+    const st = computeAuto(now);
+    const key = `${st.phase}:${st.session}`;
+    if (lastAutoKey && lastAutoKey !== key) {
+      callBridge('buzz', 220);
+      toast(st.phase === 'FOCUS' ? `Focus #${st.session} started` : `Break #${st.session} started`, 3200);
+    }
+    lastAutoKey = key;
+    pomo.phase = st.phase;
+    pomo.session = st.session;
+    pomo.remaining = st.remaining;
+    pomo.duration = st.duration;
+    pomo.pct = st.pct;
+    pomo.running = true;
+  } else if (pomo.running) {
+    const rem = Math.max(0, (pomo.endAt - Date.now()) / 1000);
+    pomo.remaining = rem;
+    pomo.pct = pomo.duration > 0 ? Math.min(100, ((pomo.duration - rem) / pomo.duration) * 100) : 0;
+    if (rem <= 0) {
+      callBridge('buzz', 240);
+      const nextBreak = pomo.phase !== 'BREAK';
+      pomo.phase = nextBreak ? 'BREAK' : 'FOCUS';
+      if (!nextBreak) pomo.session = (pomo.session || 1) + 1;
+      pomo.duration = (nextBreak ? pomo.breakMin : pomo.focusMin) * 60;
+      pomo.remaining = pomo.duration;
+      pomo.pct = 0;
+      pomo.endAt = Date.now() + pomo.duration * 1000;
+      toast(nextBreak ? `Break #${pomo.session}` : `Focus #${pomo.session}`, 3000);
+      savePomo();
+    }
   }
   renderPomo();
 }
 
-function togglePomo() {
+function renderPomo() {
+  const txt = fmtCountdown(pomo.remaining);
+  const startLabel = fmtHHMM(pomo.startMinOfDay);
+  const isBreak = pomo.phase === 'BREAK';
+  const isWait = pomo.phase === 'WAIT';
+  const badgeText = isWait ? `WAIT ${startLabel}` : `${pomo.phase} #${Math.max(1, pomo.session || 1)}`;
+  const tagCls = 'pomo-tag' + (isBreak ? ' break' : isWait ? ' wait' : '');
+  const barCls = 'progress-fill ' + (isBreak ? 'emerald' : isWait ? 'amber' : 'teal');
+  const pct = Math.max(0, Math.min(100, Number(pomo.pct) || 0)).toFixed(1) + '%';
+
+  $('pomoTime').textContent = txt;
+  $('pomoBig').textContent = txt;
+  $('poTime').textContent = txt;
+
+  $('pomoPhase').textContent = badgeText;
+  $('pomoPhase').className = tagCls;
+  $('pomoBigPhase').textContent = badgeText;
+  $('pomoBigPhase').className = tagCls;
+  $('poPhase').textContent = badgeText;
+  $('poPhase').className = tagCls + ' po-badge';
+
+  $('pomoCard').classList.toggle('is-break', isBreak);
+  $('pomoCard').classList.toggle('is-wait', isWait);
+
+  $('pomoBar').style.width = pct;
+  $('pomoBar').className = barCls;
+  $('poBar').style.width = pct;
+  $('poBar').className = barCls;
+
+  $('pomoAutoBtn').textContent = `AUTO ${startLabel}`;
+  $('pomoAutoBtn').classList.toggle('active', pomo.auto);
+  $('pomoBigAuto').classList.toggle('active', pomo.auto);
+  $('pomoStartVal').textContent = startLabel;
+  $('poAuto').textContent = pomo.auto ? `Auto ${startLabel}` : 'Resume Auto';
+  $('poSched').textContent = `${pomo.auto ? 'AUTO ' + startLabel : 'MANUAL'} · ${pomo.focusMin}/${pomo.breakMin}`;
+
+  const actionLbl = pomo.auto ? 'Pause' : (pomo.running ? 'Pause' : 'Resume');
+  $('pomoToggle').textContent = actionLbl;
+  $('pomoToggle').classList.toggle('primary', !pomo.running || pomo.auto);
+  $('poToggle').textContent = actionLbl;
+
+  $('pomoCycleBtn').textContent = `${pomo.focusMin}/${pomo.breakMin}`;
+  document.querySelectorAll('.preset-btn[data-focus]').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.focus) === pomo.focusMin);
+  });
+}
+
+function togglePomoPause() {
   haptic('click');
-  if (pomo.running) {
+  if (pomo.auto) {
+    // Drop out of auto into manual pause at current remaining seconds
+    pomo.auto = false;
+    pomo.running = false;
+    lastAutoKey = null;
+  } else if (pomo.running) {
     pomo.remaining = Math.max(0, (pomo.endAt - Date.now()) / 1000);
     pomo.running = false;
   } else {
@@ -224,25 +286,72 @@ function togglePomo() {
   renderPomo();
 }
 
-function resetPomo() {
+function enableAutoPomo(forceOn = false) {
   haptic('click');
-  pomo.running = false;
-  pomo.remaining = pomo.duration;
+  pomo.auto = forceOn ? true : !pomo.auto;
+  if (pomo.auto) {
+    lastAutoKey = null;
+    tickPomodoro(new Date());
+    toast(`Auto schedule from ${fmtHHMM(pomo.startMinOfDay)}`);
+  } else {
+    pomo.running = true;
+    pomo.endAt = Date.now() + pomo.remaining * 1000;
+    toast('Manual Pomodoro mode');
+  }
   savePomo();
   renderPomo();
 }
 
-function setPomoPreset(min, label) {
+function resetPomo() {
   haptic('click');
-  pomo.running = false;
-  pomo.mode = label;
-  pomo.duration = min * 60;
+  if (pomo.auto) {
+    // In auto mode, switching to manual restart of current phase gives predictable reset
+    pomo.auto = false;
+    lastAutoKey = null;
+  }
+  pomo.phase = 'FOCUS';
+  pomo.duration = pomo.focusMin * 60;
   pomo.remaining = pomo.duration;
-  document.querySelectorAll('.preset-btn').forEach((b) => {
-    b.classList.toggle('active', Number(b.dataset.min) === min);
-  });
+  pomo.pct = 0;
+  pomo.endAt = Date.now() + pomo.duration * 1000;
+  pomo.running = true;
   savePomo();
   renderPomo();
+}
+
+function setPomoCycle(focusMin, breakMin) {
+  haptic('click');
+  pomo.focusMin = focusMin;
+  pomo.breakMin = breakMin;
+  lastAutoKey = null;
+  if (pomo.auto) {
+    tickPomodoro(new Date());
+  } else {
+    pomo.duration = (pomo.phase === 'BREAK' ? breakMin : focusMin) * 60;
+    pomo.remaining = pomo.duration;
+    pomo.pct = 0;
+    pomo.endAt = Date.now() + pomo.duration * 1000;
+  }
+  savePomo();
+  renderPomo();
+  toast(`Cycle ${focusMin}/${breakMin}`);
+}
+
+function shiftAutoStart(deltaMin) {
+  haptic('click');
+  if (deltaMin === 0) pomo.startMinOfDay = DEFAULT_START_MIN;
+  else pomo.startMinOfDay = (((pomo.startMinOfDay + deltaMin) % 1440) + 1440) % 1440;
+  pomo.auto = true;
+  lastAutoKey = null;
+  tickPomodoro(new Date());
+  savePomo();
+  toast(`Auto start: ${fmtHHMM(pomo.startMinOfDay)}`);
+}
+
+function setPomoFullscreen(on) {
+  pomoFullscreen = on;
+  $('pomoOverlay').hidden = !on;
+  haptic('click');
 }
 
 // ---------------- Weather (Open-Meteo) ----------------
@@ -293,7 +402,7 @@ function refreshPhoneBattery() {
   } catch (_) { el.hidden = true; }
 }
 
-// ---------------- Render State ----------------
+// ---------------- Render State (Chart-free Hardware) ----------------
 function setOnline(ok, label) {
   const dot = $('statusDot');
   dot.className = 'status-dot ' + (ok ? 'live' : 'warn');
@@ -301,7 +410,6 @@ function setOnline(ok, label) {
 }
 
 function renderState(s) {
-  lastState = s;
   lastStateAt = Date.now();
   setOnline(true, 'Live');
 
@@ -312,25 +420,33 @@ function renderState(s) {
 
   $('hostName').textContent = s.host || 'PC';
   const pc = s.pc || {};
-  $('hostUptime').textContent = pc.uptimeSec != null ? `up ${fmtUptime(pc.uptimeSec)}` : '--';
+  const upTxt = pc.uptimeSec != null ? `up ${fmtUptime(pc.uptimeSec)}` : '--';
+  $('hostUptime').textContent = upTxt;
+  $('telCpuUp').textContent = upTxt;
 
   const pingMs = s.ping?.ms;
   $('topPing').textContent = pingMs != null ? `${Math.round(pingMs)} ms` : '-- ms';
-  $('ovPing').textContent = pingMs != null ? `${Math.round(pingMs)}ms` : '--';
+  $('telPing').textContent = pingMs != null ? `${Math.round(pingMs)} ms` : '-- ms';
+  $('telLoss').textContent = `Loss ${s.ping?.lossPct ?? 0}% · Avg ${s.ping?.avgMs != null ? Math.round(s.ping.avgMs) : '--'} ms`;
 
   // CPU
   const cpuPct = Number(pc.cpu);
+  const cleanCpu = pc.cpuName
+    ? pc.cpuName.replace(/^AMD\s+|^Intel\(R\)\s+Core\(TM\)\s+/i, '').replace(/\s+with\s+Radeon\s+Graphics$/i, '')
+    : 'CPU';
   if (Number.isFinite(cpuPct)) {
-    pushHist('cpu', cpuPct);
-    $('cpuPct').textContent = cpuPct.toFixed(cpuPct < 10 ? 1 : 0);
-    $('telCpuPct').textContent = `${cpuPct.toFixed(1)}%`;
+    const pctClamped = Math.max(0, Math.min(100, cpuPct));
+    const cpuCls = 'progress-fill ' + (pctClamped >= 90 ? 'red' : pctClamped >= 70 ? 'amber' : 'teal');
+    $('cpuPct').textContent = `${pctClamped.toFixed(pctClamped < 10 ? 1 : 0)}%`;
+    $('telCpuPct').textContent = `${pctClamped.toFixed(1)}%`;
+    $('cpuBar').style.width = `${pctClamped.toFixed(1)}%`;
+    $('cpuBar').className = cpuCls;
+    $('telCpuBar').style.width = `${pctClamped.toFixed(1)}%`;
+    $('telCpuBar').className = cpuCls;
   }
   setTempPill($('cpuTemp'), pc.cpuTemp);
   setTempPill($('telCpuTemp'), pc.cpuTemp);
-  const cleanCpu = pc.cpuName ? pc.cpuName.replace(/^AMD\s+|^Intel\(R\)\s+Core\(TM\)\s+/i, '').replace(/\s+with\s+Radeon\s+Graphics$/i, '') : 'CPU';
-  $('cpuSub').textContent = pc.cpuPower != null ? `${Math.round(pc.cpuPower)} W` : cleanCpu.slice(0, 18);
-  $('cpuSpark').innerHTML = svgSpark(hist.cpu, '#2dd4bf', 'gCpu', 100);
-  $('telCpuSpark').innerHTML = svgSpark(hist.cpu, '#2dd4bf', 'gTelCpu', 100);
+  $('cpuSub').textContent = pc.cpuPower != null ? `${Math.round(pc.cpuPower)} W` : cleanCpu.replace(/\s*PRO\s*/i, ' ').slice(0, 12);
   $('telCpuName').textContent = cleanCpu;
 
   // GPU
@@ -338,89 +454,86 @@ function renderState(s) {
   if (g) {
     const gu = Number(g.util);
     if (Number.isFinite(gu)) {
-      pushHist('gpu', gu);
-      $('gpuPct').textContent = gu.toFixed(0);
-      $('telGpuPct').textContent = `${gu.toFixed(0)}%`;
+      const clamped = Math.max(0, Math.min(100, gu));
+      const gCls = 'progress-fill ' + (clamped >= 90 ? 'red' : clamped >= 75 ? 'amber' : 'indigo');
+      $('gpuPct').textContent = `${clamped.toFixed(0)}%`;
+      $('telGpuPct').textContent = `${clamped.toFixed(0)}%`;
+      $('gpuBar').style.width = `${clamped.toFixed(1)}%`;
+      $('gpuBar').className = gCls;
+      $('telGpuBar').style.width = `${clamped.toFixed(1)}%`;
+      $('telGpuBar').className = gCls;
     } else {
-      $('gpuPct').textContent = '--';
+      $('gpuPct').textContent = '--%';
       $('telGpuPct').textContent = '--%';
     }
     setTempPill($('gpuTemp'), g.temp);
     setTempPill($('telGpuTemp'), g.temp);
-    const vramUsed = g.vramUsed != null ? Number(g.vramUsed).toFixed(1) : null;
-    const vramTot = g.vramTotal != null ? Number(g.vramTotal).toFixed(0) : null;
-    $('gpuSub').textContent = vramUsed && vramTot ? `${vramUsed}/${vramTot}G` : (g.clock ? `${g.clock} MHz` : 'Active');
+    const vramUsed = g.vramUsed != null ? Number(g.vramUsed) : null;
+    const vramTot = g.vramTotal != null ? Number(g.vramTotal) : null;
+    $('gpuSub').textContent = (vramUsed != null && vramTot != null) ? `${vramUsed.toFixed(1)}/${vramTot.toFixed(0)}G` : (g.clock ? `${g.clock}MHz` : 'Active');
     const cleanGpu = (g.name || 'GPU').replace(/^AMD\s+/i, '').split('/')[0].trim();
     $('telGpuName').textContent = cleanGpu;
-    $('telGpuMeta').textContent = `${g.power != null ? Math.round(g.power) + 'W' : '--W'} · ${g.clock != null ? g.clock + ' MHz' : '--'} · Mem ${g.memClock != null ? g.memClock + ' MHz' : '--'}`;
-    if (vramUsed && Number(g.vramTotal) > 0) {
-      const vp = Math.min(100, (Number(g.vramUsed) / Number(g.vramTotal)) * 100);
-      $('telGpuVramText').textContent = `${vramUsed} / ${Number(g.vramTotal).toFixed(1)} GB`;
+    $('telGpuPower').textContent = g.power != null ? `${Math.round(g.power)} W` : '-- W';
+    $('telGpuClock').textContent = g.clock != null ? `Core ${g.clock} MHz` : 'Core --';
+    $('telGpuMemClock').textContent = g.memClock != null ? `Mem ${g.memClock} MHz` : 'Mem --';
+    if (vramUsed != null && vramTot > 0) {
+      const vp = Math.min(100, (vramUsed / vramTot) * 100);
+      $('telGpuVramText').textContent = `${vramUsed.toFixed(1)} / ${vramTot.toFixed(1)} GB`;
       $('telGpuVramBar').style.width = `${vp.toFixed(1)}%`;
     }
   } else {
-    $('gpuPct').textContent = '--';
+    $('gpuPct').textContent = '--%';
     $('gpuSub').textContent = 'Warming…';
     setTempPill($('gpuTemp'), null);
   }
-  $('gpuSpark').innerHTML = svgSpark(hist.gpu, '#818cf8', 'gGpu', 100);
-  $('telGpuSpark').innerHTML = svgSpark(hist.gpu, '#818cf8', 'gTelGpu', 100);
 
-  // Memory
+  // Memory & Swap
   const ramUsed = Number(pc.ramUsedGb) || 0;
   const ramTot = Number(pc.ramTotalGb) || 0;
   const ramPct = ramTot > 0 ? Math.min(100, (ramUsed / ramTot) * 100) : 0;
-  $('ramVal').textContent = `${ramUsed.toFixed(1)} / ${ramTot.toFixed(1)} GB`;
+  const ramCls = 'progress-fill ' + (ramPct >= 90 ? 'red' : ramPct >= 75 ? 'amber' : 'emerald');
+  $('ramVal').textContent = `${ramUsed.toFixed(1)}/${ramTot.toFixed(0)}G`;
   $('ramPct').textContent = `${Math.round(ramPct)}%`;
-  const rb = $('ramBar');
-  rb.style.width = `${ramPct.toFixed(1)}%`;
-  rb.className = 'progress-fill ' + (ramPct >= 90 ? 'red' : ramPct >= 75 ? 'amber' : 'emerald');
+  $('ramBar').style.width = `${ramPct.toFixed(1)}%`;
+  $('ramBar').className = ramCls;
+  $('telRamText').textContent = `${ramUsed.toFixed(1)} / ${ramTot.toFixed(1)} GB (${Math.round(ramPct)}%)`;
+  $('telRamBar').style.width = `${ramPct.toFixed(1)}%`;
+  $('telRamBar').className = ramCls;
+
   const swU = Number(pc.swapUsedGb) || 0;
   const swT = Number(pc.swapTotalGb) || 0;
-  $('swapVal').textContent = swT > 0 ? `Swap ${swU.toFixed(1)}G` : 'No swap';
-  $('telCpuMeta').textContent = `RAM ${ramUsed.toFixed(1)}/${ramTot.toFixed(1)}G · Swap ${swU.toFixed(1)}G · up ${fmtUptime(pc.uptimeSec)}`;
+  const swPct = swT > 0 ? Math.min(100, (swU / swT) * 100) : 0;
+  $('swapVal').textContent = swT > 0 ? `Sw ${swU.toFixed(0)}G` : 'No sw';
+  $('telSwapText').textContent = swT > 0 ? `${swU.toFixed(1)} / ${swT.toFixed(1)} GB` : 'None';
+  $('telSwapBar').style.width = `${swPct.toFixed(1)}%`;
 
-  // Disk & Network
+  // Disks & Network
   const disks = Array.isArray(pc.disks) ? pc.disks : [];
   const sysDisk = disks.find((d) => d.isSystem) || disks[0];
   if (sysDisk) {
-    const dp = sysDisk.totalGb > 0 ? Math.round((sysDisk.usedGb / sysDisk.totalGb) * 100) : 0;
-    $('ovDisk').textContent = `${dp}%`;
+    const dp = sysDisk.totalGb > 0 ? Math.min(100, (sysDisk.usedGb / sysDisk.totalGb) * 100) : 0;
+    $('ovDiskPct').textContent = `${Math.round(dp)}%`;
+    $('ovDiskVal').textContent = `${fmtSizeGB(sysDisk.usedGb)} / ${fmtSizeGB(sysDisk.totalGb)}`;
+    $('ovDiskBar').style.width = `${dp.toFixed(1)}%`;
+    $('ovDiskBar').className = 'progress-fill ' + (dp >= 90 ? 'red' : dp >= 78 ? 'amber' : 'sky');
   }
   renderDisks(disks);
 
   const down = Number(pc.netDownBps) || 0;
   const up = Number(pc.netUpBps) || 0;
-  pushHist('down', down);
-  pushHist('up', up);
-  $('ovDown').textContent = fmtRate(down);
-  $('ovUp').textContent = fmtRate(up);
+  $('ovDown').textContent = `↓ ${fmtRate(down)}`;
+  $('ovUp').textContent = `↑ ${fmtRate(up)}`;
   $('telDown').textContent = fmtRate(down);
   $('telUp').textContent = fmtRate(up);
-  $('telPing').textContent = pingMs != null ? `${Math.round(pingMs)} ms` : '-- ms';
-  $('telLoss').textContent = `Loss ${s.ping?.lossPct ?? 0}% · Avg ${s.ping?.avgMs != null ? Math.round(s.ping.avgMs) : '--'} ms`;
-  const netMax = Math.max(1024 * 64, ...hist.down, ...hist.up);
-  $('telNetSpark').innerHTML = svgSpark(hist.down, '#38bdf8', 'gNet', netMax, hist.up, '#f59e0b');
-
-  // Audio & Media
-  const a = s.audio;
-  if (a && Date.now() > volDragUntil) {
-    const vol = Math.max(0, Math.min(100, Math.round(Number(a.volume) || 0)));
-    $('volSlider').value = String(vol);
-    $('volVal').textContent = a.muted ? 'MUTE' : `${vol}%`;
-    $('volMute').classList.toggle('muted', !!a.muted);
-  }
-  renderMedia(s.media);
 }
 
 function renderDisks(disks) {
   const el = $('telDisks');
-  $('telDiskCount').textContent = `${disks.length} vol`;
   if (!disks.length) {
     el.innerHTML = '<div class="empty-note">No disk info</div>';
     return;
   }
-  el.replaceChildren(...disks.map((d) => {
+  el.replaceChildren(...disks.slice(0, 3).map((d) => {
     const pct = d.totalGb > 0 ? Math.min(100, (d.usedGb / d.totalGb) * 100) : 0;
     const item = document.createElement('div');
     item.className = 'disk-item';
@@ -431,10 +544,10 @@ function renderDisks(disks) {
     nm.textContent = d.name || d.id || '/';
     const val = document.createElement('span');
     val.className = 'mono muted';
-    val.textContent = `${Math.round(d.usedGb)} / ${Math.round(d.totalGb)}G (${Math.round(pct)}%)`;
+    val.textContent = `${fmtSizeGB(d.usedGb)} / ${fmtSizeGB(d.totalGb)} (${Math.round(pct)}%)`;
     row.append(nm, val);
     const track = document.createElement('div');
-    track.className = 'progress-track';
+    track.className = 'progress-track slim';
     const fill = document.createElement('div');
     fill.className = 'progress-fill ' + (pct >= 90 ? 'red' : pct >= 78 ? 'amber' : 'emerald');
     fill.style.width = `${pct.toFixed(1)}%`;
@@ -442,23 +555,6 @@ function renderDisks(disks) {
     item.append(row, track);
     return item;
   }));
-}
-
-function renderMedia(m) {
-  const titleEl = $('mediaTitle');
-  const artistEl = $('mediaArtist');
-  const ico = $('mediaPlayIco');
-  if (m && (m.title || m.track)) {
-    titleEl.textContent = m.title || m.track;
-    artistEl.textContent = [m.artist, m.app].filter(Boolean).join(' · ') || 'Playing';
-    ico.innerHTML = m.playing
-      ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>'
-      : '<path d="M8 5v14l11-7z"/>';
-  } else {
-    titleEl.textContent = 'No media playing';
-    artistEl.textContent = 'Audio ready';
-    ico.innerHTML = '<path d="M8 5v14l11-7z"/>';
-  }
 }
 
 // ---------------- Quotas & Sessions ----------------
@@ -469,46 +565,37 @@ function shortQuotaError(err) {
   return s.slice(0, 22);
 }
 
-function makeQuotaNode(p, expanded = false) {
-  const limits = Array.isArray(p.limits) ? (expanded ? p.limits : p.limits.slice(0, 2)) : [];
-  const box = document.createElement('div');
+function quotaDotClass(p) {
   const idLower = String(p.id || p.name || '').toLowerCase();
-  const dotCls = 'q-dot ' + (idLower.includes('claude') ? 'claude' : idLower.includes('codex') ? 'codex' : idLower.includes('anti') ? 'antigravity' : idLower.includes('open') ? 'opencode' : '');
+  if (idLower.includes('claude')) return 'q-dot claude';
+  if (idLower.includes('codex')) return 'q-dot codex';
+  if (idLower.includes('anti')) return 'q-dot antigravity';
+  if (idLower.includes('open')) return 'q-dot opencode';
+  return 'q-dot';
+}
 
-  if (!limits.length) {
-    box.className = 'q-item compact-idle';
-    const name = document.createElement('div');
-    name.className = 'q-name';
-    const dot = document.createElement('span');
-    dot.className = dotCls;
-    const title = document.createElement('span');
-    title.textContent = p.name || p.id || 'AI';
-    name.append(dot, title);
-    const badge = document.createElement('span');
-    badge.className = 'q-badge mono';
-    badge.textContent = p.error ? shortQuotaError(p.error) : (p.extra || 'Idle');
-    box.append(name, badge);
-    return box;
-  }
-
+function makeLiveQuotaCard(p) {
+  const box = document.createElement('div');
   box.className = 'q-item';
   const head = document.createElement('div');
   head.className = 'q-head';
   const name = document.createElement('div');
   name.className = 'q-name';
   const dot = document.createElement('span');
-  dot.className = dotCls;
+  dot.className = quotaDotClass(p);
   const title = document.createElement('span');
   title.textContent = p.name || p.id || 'AI';
   name.append(dot, title);
   const badge = document.createElement('span');
   badge.className = 'q-badge mono live';
+  const idLower = String(p.id || p.name || '').toLowerCase();
   badge.textContent = (p.plan && p.plan.toLowerCase() !== idLower) ? p.plan : 'Live';
   head.append(name, badge);
   box.appendChild(head);
 
+  const limits = Array.isArray(p.limits) ? p.limits : [];
   const grid = document.createElement('div');
-  if (expanded && limits.length > 2) grid.className = 'q-grid-compact';
+  grid.className = limits.length > 1 ? 'q-grid-2' : '';
   for (const lim of limits) {
     const pct = Math.max(0, Math.min(100, Number(lim.percent) || 0));
     const row = document.createElement('div');
@@ -524,7 +611,7 @@ function makeQuotaNode(p, expanded = false) {
     const track = document.createElement('div');
     track.className = 'progress-track';
     const fill = document.createElement('div');
-    fill.className = 'progress-fill ' + (pct >= 90 ? 'red' : pct >= 70 ? 'amber' : '');
+    fill.className = 'progress-fill ' + (pct >= 90 ? 'red' : pct >= 70 ? 'amber' : 'teal');
     fill.style.width = `${pct.toFixed(1)}%`;
     track.appendChild(fill);
     row.append(meta, track);
@@ -534,12 +621,60 @@ function makeQuotaNode(p, expanded = false) {
   return box;
 }
 
-function sortedQuotas() {
-  return [...lastQuotas].sort((a, b) => {
-    const al = Array.isArray(a.limits) && a.limits.length > 0 ? 0 : 1;
-    const bl = Array.isArray(b.limits) && b.limits.length > 0 ? 0 : 1;
-    return al - bl;
-  });
+function makeIdleQuotaChip(p) {
+  const chip = document.createElement('div');
+  chip.className = 'q-item compact-idle';
+  const name = document.createElement('div');
+  name.className = 'q-name';
+  const dot = document.createElement('span');
+  dot.className = quotaDotClass(p);
+  const title = document.createElement('span');
+  title.textContent = p.name || p.id || 'AI';
+  name.append(dot, title);
+  const badge = document.createElement('span');
+  badge.className = 'q-badge mono';
+  badge.textContent = p.error ? shortQuotaError(p.error) : (p.extra || 'Idle');
+  chip.append(name, badge);
+  return chip;
+}
+
+function buildAiContent(maxSessions) {
+  const live = lastQuotas.filter((p) => Array.isArray(p.limits) && p.limits.length > 0);
+  const idle = lastQuotas.filter((p) => !Array.isArray(p.limits) || p.limits.length === 0);
+  const sessions = Array.isArray(lastWork?.sessions) ? lastWork.sessions : [];
+  const nodes = [];
+
+  for (const p of live) nodes.push(makeLiveQuotaCard(p));
+  if (idle.length) {
+    const idleRow = document.createElement('div');
+    idleRow.className = 'q-idle-row';
+    for (const p of idle) idleRow.appendChild(makeIdleQuotaChip(p));
+    nodes.push(idleRow);
+  }
+  if (maxSessions > 0 && sessions.length) {
+    const lbl = document.createElement('div');
+    lbl.className = 'ai-sess-label';
+    lbl.innerHTML = '<span class="eyebrow">SESSIONS</span>';
+    nodes.push(lbl);
+    const wrap = document.createElement('div');
+    wrap.className = 'sess-chip-row';
+    for (const s of sessions.slice(0, maxSessions)) {
+      const row = document.createElement('div');
+      row.className = 'sess-item';
+      const dot = document.createElement('span');
+      dot.className = 's-dot';
+      const main = document.createElement('span');
+      main.className = 's-main';
+      main.textContent = s.title || s.project || s.cwd || s.name || s.tool || 'Session';
+      const meta = document.createElement('span');
+      meta.className = 's-meta mono';
+      meta.textContent = [s.agent || s.source, s.state].filter(Boolean).join(' · ');
+      row.append(dot, main, meta);
+      wrap.appendChild(row);
+    }
+    nodes.push(wrap);
+  }
+  return nodes;
 }
 
 function renderAI() {
@@ -550,44 +685,23 @@ function renderAI() {
   countEl.classList.toggle('active', activeCount > 0);
   $('sessCount').textContent = String(activeCount);
 
-  const ordered = sortedQuotas();
-
-  // Overview compact AI list
   const aiList = $('aiList');
-  const nodes = [];
-  for (const p of ordered.slice(0, 4)) nodes.push(makeQuotaNode(p, false));
-  if (sessions.length) {
-    const wrap = document.createElement('div');
-    wrap.className = 'sess-chip-row';
-    for (const s of sessions.slice(0, 2)) {
-      const row = document.createElement('div');
-      row.className = 'sess-item';
-      const dot = document.createElement('span');
-      dot.className = 's-dot';
-      const main = document.createElement('span');
-      main.className = 's-main';
-      main.textContent = s.title || s.project || s.name || s.tool || 'Session';
-      const meta = document.createElement('span');
-      meta.className = 's-meta mono';
-      meta.textContent = s.agent || s.source || s.state || '';
-      row.append(dot, main, meta);
-      wrap.appendChild(row);
-    }
-    nodes.push(wrap);
-  }
-  if (!nodes.length) {
-    aiList.innerHTML = '<div class="empty-note">No quotas or active sessions yet.</div>';
-  } else {
-    aiList.replaceChildren(...nodes);
-  }
+  const ovNodes = buildAiContent(3);
+  if (!ovNodes.length) aiList.innerHTML = '<div class="empty-note">No quotas or active sessions yet.</div>';
+  else aiList.replaceChildren(...ovNodes);
 
-  // Expanded AI view
   const exp = $('aiExpanded');
-  if (!ordered.length) {
-    exp.innerHTML = '<div class="empty-note">No AI quota providers reported.</div>';
-  } else {
-    exp.replaceChildren(...ordered.map((p) => makeQuotaNode(p, true)));
+  const live = lastQuotas.filter((p) => Array.isArray(p.limits) && p.limits.length > 0);
+  const idle = lastQuotas.filter((p) => !Array.isArray(p.limits) || p.limits.length === 0);
+  const expNodes = live.map(makeLiveQuotaCard);
+  if (idle.length) {
+    const idleRow = document.createElement('div');
+    idleRow.className = 'q-idle-row';
+    idle.forEach((p) => idleRow.appendChild(makeIdleQuotaChip(p)));
+    expNodes.push(idleRow);
   }
+  if (!expNodes.length) exp.innerHTML = '<div class="empty-note">No AI quota providers reported.</div>';
+  else exp.replaceChildren(...expNodes);
 
   const sessEl = $('aiSessions');
   if (!sessions.length) {
@@ -624,8 +738,7 @@ const DECK_SVGS = {
 };
 
 function deckIconSvg(id) {
-  const key = String(id || '').toLowerCase();
-  const path = DECK_SVGS[key] || DECK_SVGS.default;
+  const path = DECK_SVGS[String(id || '').toLowerCase()] || DECK_SVGS.default;
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
 }
 
@@ -681,18 +794,18 @@ async function runShortcut(s) {
   }
 }
 
-// ---------------- Processes ----------------
+// ---------------- Processes (Top 8 in 2-col grid) ----------------
 async function fetchProcs() {
   if (curView !== 1) return;
   try {
-    const d = await apiFetch('/procs?top=6');
+    const d = await apiFetch('/procs?top=8');
     const items = Array.isArray(d) ? d : (d.procs || d.groups || d.items || d.processes || []);
     const el = $('telProcs');
     if (!items.length) {
-      el.innerHTML = '<div class="empty-note">No process data</div>';
+      el.innerHTML = '<div class="empty-note">Warming process monitor…</div>';
       return;
     }
-    el.replaceChildren(...items.slice(0, 6).map((p) => {
+    el.replaceChildren(...items.slice(0, 8).map((p) => {
       const row = document.createElement('div');
       row.className = 'proc-row';
       const nm = document.createElement('span');
@@ -836,28 +949,24 @@ window.onAgentStream = (event, data) => {
 
 function startBrowserStream() {
   if (IN_ANDROID || typeof EventSource === 'undefined') return;
-  let es;
-  const connect = () => {
-    try {
-      es = new EventSource(API + '/stream');
-      es.onopen = () => { streamOn = true; setOnline(true, 'Live SSE'); };
-      es.onerror = () => { streamOn = false; setOnline(false, 'Reconnecting…'); };
-      es.addEventListener('state', (e) => {
-        streamOn = true;
-        try { renderState(JSON.parse(e.data)); } catch (_) {}
-      });
-      es.addEventListener('work', (e) => {
-        try { lastWork = JSON.parse(e.data); renderAI(); } catch (_) {}
-      });
-      es.addEventListener('event', (e) => {
-        try {
-          const ev = JSON.parse(e.data);
-          if (String(ev?.kind || ev?.type || '').includes('approval')) fetchApprovals();
-        } catch (_) {}
-      });
-    } catch (_) {}
-  };
-  connect();
+  try {
+    const es = new EventSource(API + '/stream');
+    es.onopen = () => { streamOn = true; setOnline(true, 'Live SSE'); };
+    es.onerror = () => { streamOn = false; setOnline(false, 'Reconnecting…'); };
+    es.addEventListener('state', (e) => {
+      streamOn = true;
+      try { renderState(JSON.parse(e.data)); } catch (_) {}
+    });
+    es.addEventListener('work', (e) => {
+      try { lastWork = JSON.parse(e.data); renderAI(); } catch (_) {}
+    });
+    es.addEventListener('event', (e) => {
+      try {
+        const ev = JSON.parse(e.data);
+        if (String(ev?.kind || ev?.type || '').includes('approval')) fetchApprovals();
+      } catch (_) {}
+    });
+  } catch (_) {}
 }
 
 async function pollFallback() {
@@ -886,61 +995,40 @@ function bindEvents() {
     else window.open('/', '_blank');
   };
 
-  $('pomoMode').onclick = () => setPomoPreset(pomo.mode === 'BREAK' ? 25 : 5, pomo.mode === 'BREAK' ? 'FOCUS' : 'BREAK');
-  $('pomoToggle').onclick = togglePomo;
+  // Pomodoro controls
+  $('pomoAutoBtn').onclick = () => enableAutoPomo();
+  $('pomoBigAuto').onclick = () => enableAutoPomo();
+  $('pomoToggle').onclick = togglePomoPause;
   $('pomoReset').onclick = resetPomo;
-  $('pomoBigToggle').onclick = togglePomo;
-  $('pomoBigReset').onclick = resetPomo;
-  document.querySelectorAll('.preset-btn').forEach((b) => {
-    b.onclick = () => setPomoPreset(Number(b.dataset.min), b.dataset.label);
+  $('pomoCycleBtn').onclick = () => setPomoCycle(pomo.focusMin === 25 ? 50 : 25, pomo.focusMin === 25 ? 10 : 5);
+  $('pomoHeroBtn').onclick = () => setPomoFullscreen(true);
+  $('pomoExpandBtn').onclick = () => setPomoFullscreen(true);
+  $('pomoBigFullscreen').onclick = () => setPomoFullscreen(true);
+  $('poExit').onclick = () => setPomoFullscreen(false);
+  $('poToggle').onclick = togglePomoPause;
+  $('poAuto').onclick = () => enableAutoPomo(true);
+  $('pomoStartMinus').onclick = () => shiftAutoStart(-5);
+  $('pomoStartPlus').onclick = () => shiftAutoStart(5);
+  $('pomoStartVal').onclick = () => shiftAutoStart(0);
+  document.querySelectorAll('.preset-btn[data-focus]').forEach((b) => {
+    b.onclick = () => setPomoCycle(Number(b.dataset.focus), Number(b.dataset.break));
   });
 
-  const mediaAction = async (act) => {
-    haptic('click');
-    try { await apiFetch(`/media/${act}`, { method: 'POST' }); } catch (_) { toast('No active player'); }
-  };
-  $('mediaPrev').onclick = () => mediaAction('prev');
-  $('mediaPlay').onclick = () => mediaAction('playpause');
-  $('mediaNext').onclick = () => mediaAction('next');
-
-  $('volMute').onclick = async () => {
-    haptic('click');
-    try {
-      const r = await apiFetch('/volume?op=mute', { method: 'POST' });
-      if (r && r.volume != null) {
-        $('volSlider').value = String(r.volume);
-        $('volVal').textContent = r.muted ? 'MUTE' : `${r.volume}%`;
-        $('volMute').classList.toggle('muted', !!r.muted);
-      }
-    } catch (_) {}
-  };
-
-  const slider = $('volSlider');
-  slider.addEventListener('pointerdown', () => { volDragUntil = Date.now() + 2000; });
-  slider.addEventListener('input', () => {
-    volDragUntil = Date.now() + 1200;
-    const v = Number(slider.value);
-    $('volVal').textContent = `${v}%`;
-    $('volMute').classList.remove('muted');
-    clearTimeout(volDebounce);
-    volDebounce = setTimeout(() => {
-      apiFetch(`/volume?level=${v}`, { method: 'POST' }).catch(() => {});
-    }, 90);
-  });
-
+  // AI & Deck refresh
   $('aiRefreshBtn').onclick = () => { haptic('click'); fetchQuotas(); toast('Quotas refreshed'); };
+  $('aiRefreshMini').onclick = () => { haptic('click'); fetchQuotas(); toast('Quotas refreshed'); };
   $('deckRefresh').onclick = () => { haptic('click'); fetchConfig(); toast('Shortcuts synced'); };
 
+  // Approvals
   $('apDeny').onclick = () => decideApproval('deny');
   $('apAlways').onclick = () => decideApproval('always');
   $('apAllow').onclick = () => decideApproval('allow');
 
-  // Swipe left/right to flip views (ignore range slider drags)
+  // Swipe left/right to flip views
   let touchX = null;
   let touchY = null;
   const pager = $('pager');
   pager.addEventListener('touchstart', (e) => {
-    if (e.target.closest('input[type="range"]')) { touchX = null; return; }
     touchX = e.touches[0].clientX;
     touchY = e.touches[0].clientY;
   }, { passive: true });
@@ -958,24 +1046,27 @@ function bindEvents() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight') goView(curView + 1);
     else if (e.key === 'ArrowLeft') goView(curView - 1);
-    else if (e.key === 'Escape' && nightActive) toggleNight(false);
+    else if (e.key === 'Escape') {
+      if (pomoFullscreen) setPomoFullscreen(false);
+      else if (nightActive) toggleNight(false);
+    }
   });
   window.onAndroidKey = (k) => {
     if (k === 'next' || k === 'down') goView(curView + 1);
     else if (k === 'prev' || k === 'up') goView(curView - 1);
   };
   window.onAndroidBack = () => {
+    if (pomoFullscreen) { setPomoFullscreen(false); return; }
     if (nightActive) { toggleNight(false); return; }
     if (curView !== 0) goView(0);
   };
   window.onAppPause = (paused) => {
-    if (!paused) { pollFallback(); refreshPhoneBattery(); }
+    if (!paused) { pollFallback(); refreshPhoneBattery(); tickClock(); }
   };
 }
 
 // ---------------- Boot ----------------
 bindEvents();
-renderPomo();
 tickClock();
 refreshPhoneBattery();
 fetchConfig();

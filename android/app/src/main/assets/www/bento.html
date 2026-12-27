@@ -44,11 +44,11 @@
 
   <!-- Horizontal 3-view pager -->
   <main class="pager" id="pager">
-    <!-- VIEW 0: OVERVIEW (12x6 Bento) -->
+    <!-- VIEW 0: OVERVIEW (12x6 Bento — NO media, NO sparklines, BIG Pomodoro + BIG AI Coding) -->
     <section class="view active" data-view="0">
       <div class="bento-grid">
-        <!-- Clock + Weather + Pomodoro -->
-        <article class="card span-c4 span-r4 clock-card">
+        <!-- Cols 1-4, Rows 1-3: Clock + Weather -->
+        <article class="card span-c4 span-r3 clock-card">
           <div class="clock-top">
             <div class="clock-row">
               <span class="clock-hm mono" id="clockHM">--:--</span>
@@ -67,188 +67,196 @@
               <span class="wx-sub"><span id="wxCity">--</span> · <span class="mono" id="wxRange">--/--°</span></span>
             </div>
           </div>
+        </article>
 
-          <div class="pomo-mini">
-            <button type="button" class="pomo-tag" id="pomoMode" title="Switch Focus / Break">FOCUS</button>
-            <span class="pomo-time mono" id="pomoTime">25:00</span>
-            <div class="pomo-actions">
-              <button type="button" class="mini-btn primary" id="pomoToggle" aria-label="Start or pause timer">Start</button>
-              <button type="button" class="mini-btn" id="pomoReset" title="Reset timer" aria-label="Reset">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        <!-- Cols 5-7, Rows 1-6: Chart-free 4-tile Hardware Stack -->
+        <div class="span-c3 span-r6 hw-stack">
+          <!-- CPU Tile -->
+          <article class="card hw-tile" data-hw="cpu">
+            <div class="card-head tight">
+              <span class="eyebrow">CPU</span>
+              <span class="temp-pill mono" id="cpuTemp">--°C</span>
+            </div>
+            <div class="hw-val-row">
+              <span class="hw-val mono teal" id="cpuPct">--%</span>
+              <span class="hw-sub mono" id="cpuSub">--</span>
+            </div>
+            <div class="progress-track slim"><div class="progress-fill teal" id="cpuBar" style="width:0%"></div></div>
+          </article>
+
+          <!-- GPU Tile -->
+          <article class="card hw-tile" data-hw="gpu">
+            <div class="card-head tight">
+              <span class="eyebrow">GPU</span>
+              <span class="temp-pill mono" id="gpuTemp">--°C</span>
+            </div>
+            <div class="hw-val-row">
+              <span class="hw-val mono indigo" id="gpuPct">--%</span>
+              <span class="hw-sub mono" id="gpuSub">Warming…</span>
+            </div>
+            <div class="progress-track slim"><div class="progress-fill indigo" id="gpuBar" style="width:0%"></div></div>
+          </article>
+
+          <!-- MEM Tile -->
+          <article class="card hw-tile" data-hw="mem">
+            <div class="card-head tight">
+              <span class="eyebrow">MEM</span>
+              <span class="hw-chip mono emerald" id="ramPct">--%</span>
+            </div>
+            <div class="hw-val-row">
+              <span class="hw-val sm mono" id="ramVal">-- / --G</span>
+              <span class="hw-sub mono" id="swapVal">Sw --</span>
+            </div>
+            <div class="progress-track slim"><div class="progress-fill emerald" id="ramBar" style="width:0%"></div></div>
+          </article>
+
+          <!-- DISK & NET Tile -->
+          <article class="card hw-tile" data-hw="disk">
+            <div class="card-head tight">
+              <span class="eyebrow">DISK</span>
+              <span class="hw-chip mono" id="ovDiskPct">--%</span>
+            </div>
+            <div class="hw-val-row">
+              <span class="hw-val sm mono" id="ovDiskVal">-- / --</span>
+            </div>
+            <div class="progress-track slim"><div class="progress-fill sky" id="ovDiskBar" style="width:0%"></div></div>
+            <div class="hw-net-row mono">
+              <span class="sky" id="ovDown">↓ --</span>
+              <span class="amber" id="ovUp">↑ --</span>
+            </div>
+          </article>
+        </div>
+
+        <!-- Cols 8-12, Rows 1-5: BIG AI Coding Monitor -->
+        <article class="card span-c5 span-r5 ai-card">
+          <div class="card-head">
+            <span class="eyebrow">AI CODING</span>
+            <div class="head-actions">
+              <span class="count-pill mono" id="aiCount">0 active</span>
+              <button type="button" class="mini-icon-btn" id="aiRefreshMini" title="Refresh AI quotas" aria-label="Refresh">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg>
               </button>
             </div>
           </div>
-        </article>
-
-        <!-- CPU Card -->
-        <article class="card span-c4 span-r2 metric-card" data-accent="teal">
-          <div class="card-head">
-            <span class="eyebrow">CPU</span>
-            <span class="temp-pill mono" id="cpuTemp">--°C</span>
-          </div>
-          <div class="metric-row">
-            <div class="metric-main">
-              <span class="metric-val mono" id="cpuPct">--</span><span class="metric-unit mono">%</span>
-            </div>
-            <span class="metric-sub mono" id="cpuSub">Waiting…</span>
-          </div>
-          <div class="spark-wrap" id="cpuSpark"></div>
-        </article>
-
-        <!-- AI Coding Monitor -->
-        <article class="card span-c4 span-r4 ai-card">
-          <div class="card-head">
-            <span class="eyebrow">AI CODING</span>
-            <span class="count-pill mono" id="aiCount">0 active</span>
-          </div>
-          <div class="ai-list" id="aiList">
+          <div class="ai-body" id="aiList">
             <div class="empty-note">Fetching quotas &amp; sessions…</div>
           </div>
         </article>
 
-        <!-- GPU Card -->
-        <article class="card span-c4 span-r2 metric-card" data-accent="indigo">
-          <div class="card-head">
-            <span class="eyebrow">GPU</span>
-            <span class="temp-pill mono" id="gpuTemp">--°C</span>
-          </div>
-          <div class="metric-row">
-            <div class="metric-main">
-              <span class="metric-val mono" id="gpuPct">--</span><span class="metric-unit mono">%</span>
+        <!-- Cols 1-4, Rows 4-6: BIG Pomodoro Card (AUTO 08:25) -->
+        <article class="card span-c4 span-r3 pomo-card" id="pomoCard">
+          <div class="card-head tight">
+            <div class="pomo-head-left">
+              <span class="pomo-tag" id="pomoPhase">FOCUS #1</span>
+              <button type="button" class="pomo-auto-pill active" id="pomoAutoBtn" title="Toggle auto schedule from 08:25">AUTO 08:25</button>
             </div>
-            <span class="metric-sub mono" id="gpuSub">Warming…</span>
-          </div>
-          <div class="spark-wrap" id="gpuSpark"></div>
-        </article>
-
-        <!-- Media & Audio Card -->
-        <article class="card span-c4 span-r2 media-card">
-          <div class="media-top">
-            <div class="media-meta">
-              <div class="media-title" id="mediaTitle">No media playing</div>
-              <div class="media-artist" id="mediaArtist">Master audio ready</div>
-            </div>
-            <div class="media-btns">
-              <button type="button" class="sq-btn" id="mediaPrev" aria-label="Previous">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
-              </button>
-              <button type="button" class="sq-btn accent" id="mediaPlay" aria-label="Play or pause">
-                <svg viewBox="0 0 24 24" fill="currentColor" id="mediaPlayIco"><path d="M8 5v14l11-7z"/></svg>
-              </button>
-              <button type="button" class="sq-btn" id="mediaNext" aria-label="Next">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
-              </button>
-            </div>
-          </div>
-          <div class="vol-row">
-            <button type="button" class="vol-mute" id="volMute" aria-label="Toggle mute">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="volIco"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+            <button type="button" class="mini-icon-btn" id="pomoExpandBtn" title="Fullscreen Focus" aria-label="Fullscreen Pomodoro">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
             </button>
-            <input type="range" id="volSlider" min="0" max="100" value="50" aria-label="Master volume">
-            <span class="vol-val mono" id="volVal">--%</span>
+          </div>
+
+          <button type="button" class="pomo-hero-btn" id="pomoHeroBtn" title="Tap for fullscreen focus timer">
+            <span class="pomo-hero-time mono" id="pomoTime">--:--</span>
+          </button>
+
+          <div class="progress-track pomo-track"><div class="progress-fill teal" id="pomoBar" style="width:0%"></div></div>
+
+          <div class="pomo-ctrl-row">
+            <button type="button" class="mini-btn primary grow" id="pomoToggle">Pause</button>
+            <button type="button" class="mini-btn" id="pomoReset" title="Reset current phase" aria-label="Reset">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button type="button" class="mini-btn mono" id="pomoCycleBtn" title="Switch 25/5 or 50/10">25/5</button>
           </div>
         </article>
 
-        <!-- RAM / Disk / Net Card -->
-        <article class="card span-c4 span-r2 mem-card">
-          <div class="card-head">
-            <span class="eyebrow">MEMORY</span>
-            <span class="mono mem-head-val" id="ramPct">--%</span>
-          </div>
-          <div class="bar-label-row">
-            <span class="mono" id="ramVal">-- / -- GB</span>
-            <span class="mono muted" id="swapVal">Swap --</span>
-          </div>
-          <div class="progress-track"><div class="progress-fill emerald" id="ramBar" style="width:0%"></div></div>
-          <div class="mini-telemetry">
-            <div class="mt-item"><span class="mt-k">DISK</span><span class="mt-v mono" id="ovDisk">--</span></div>
-            <div class="mt-item"><span class="mt-k">DOWN</span><span class="mt-v mono sky" id="ovDown">--</span></div>
-            <div class="mt-item"><span class="mt-k">UP</span><span class="mt-v mono amber" id="ovUp">--</span></div>
-            <div class="mt-item"><span class="mt-k">PING</span><span class="mt-v mono" id="ovPing">--</span></div>
-          </div>
-        </article>
-
-        <!-- Quick Deck 2x2 -->
-        <article class="card span-c4 span-r2 deck-mini-card">
-          <div class="quick-deck" id="quickDeck">
+        <!-- Cols 8-12, Row 6: Sleek 1x4 Quick Deck Strip -->
+        <article class="card span-c5 span-r1 deck-strip-card">
+          <div class="quick-deck-strip" id="quickDeck">
             <div class="empty-note">Loading shortcuts…</div>
           </div>
         </article>
       </div>
     </section>
 
-    <!-- VIEW 1: TELEMETRY (12x6 Deep Hardware Bento) -->
+    <!-- VIEW 1: TELEMETRY (12x6 Chart-Free Hardware & Top 8 Processes) -->
     <section class="view" data-view="1">
       <div class="bento-grid tel-grid">
-        <!-- CPU Detailed -->
-        <article class="card span-c6 span-r3 tel-card" data-accent="teal">
+        <!-- Cols 1-4, Rows 1-3: Processor & Memory -->
+        <article class="card span-c4 span-r3 tel-card">
           <div class="card-head">
             <div>
-              <span class="eyebrow">PROCESSOR</span>
+              <span class="eyebrow">PROCESSOR &amp; MEM</span>
               <div class="tel-name" id="telCpuName">--</div>
             </div>
-            <div class="tel-right">
-              <span class="temp-pill mono" id="telCpuTemp">--°C</span>
-              <span class="tel-big mono" id="telCpuPct">--%</span>
-            </div>
+            <span class="temp-pill mono" id="telCpuTemp">--°C</span>
           </div>
-          <div class="tel-meta mono" id="telCpuMeta">RAM -- · Swap -- · Uptime --</div>
-          <div class="spark-wrap tall" id="telCpuSpark"></div>
+          <div class="tel-stat-line">
+            <span class="tel-big mono teal" id="telCpuPct">--%</span>
+            <span class="tel-meta mono" id="telCpuUp">up --</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill teal" id="telCpuBar" style="width:0%"></div></div>
+          <div class="bar-label-row compact">
+            <span class="muted">RAM</span>
+            <span class="mono" id="telRamText">-- / -- GB</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill emerald" id="telRamBar" style="width:0%"></div></div>
+          <div class="bar-label-row compact">
+            <span class="muted">SWAP</span>
+            <span class="mono" id="telSwapText">-- / -- GB</span>
+          </div>
+          <div class="progress-track slim"><div class="progress-fill sky" id="telSwapBar" style="width:0%"></div></div>
         </article>
 
-        <!-- GPU Detailed -->
-        <article class="card span-c6 span-r3 tel-card" data-accent="indigo">
+        <!-- Cols 5-8, Rows 1-3: Graphics -->
+        <article class="card span-c4 span-r3 tel-card">
           <div class="card-head">
             <div>
               <span class="eyebrow">GRAPHICS</span>
               <div class="tel-name" id="telGpuName">--</div>
             </div>
-            <div class="tel-right">
-              <span class="temp-pill mono" id="telGpuTemp">--°C</span>
-              <span class="tel-big mono" id="telGpuPct">--%</span>
-            </div>
+            <span class="temp-pill mono" id="telGpuTemp">--°C</span>
           </div>
-          <div class="tel-meta mono" id="telGpuMeta">Power -- · Clock -- · Mem --</div>
+          <div class="tel-stat-line">
+            <span class="tel-big mono indigo" id="telGpuPct">--%</span>
+            <span class="tel-meta mono" id="telGpuPower">-- W</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill indigo" id="telGpuBar" style="width:0%"></div></div>
           <div class="bar-label-row compact">
             <span class="muted">VRAM</span>
             <span class="mono" id="telGpuVramText">-- / -- GB</span>
           </div>
           <div class="progress-track"><div class="progress-fill indigo" id="telGpuVramBar" style="width:0%"></div></div>
-          <div class="spark-wrap mid" id="telGpuSpark"></div>
-        </article>
-
-        <!-- Disks -->
-        <article class="card span-c4 span-r3 list-card">
-          <div class="card-head">
-            <span class="eyebrow">STORAGE</span>
-            <span class="tb-meta mono" id="telDiskCount">-- vol</span>
-          </div>
-          <div class="scroll-list" id="telDisks">
-            <div class="empty-note">Waiting for disk metrics…</div>
+          <div class="tel-kv-row mono">
+            <span id="telGpuClock">Core --</span>
+            <span id="telGpuMemClock">Mem --</span>
           </div>
         </article>
 
-        <!-- Network & Ping -->
-        <article class="card span-c4 span-r3 tel-card" data-accent="sky">
+        <!-- Cols 9-12, Rows 1-3: Storage & Network -->
+        <article class="card span-c4 span-r3 tel-card">
           <div class="card-head">
-            <span class="eyebrow">NETWORK</span>
+            <span class="eyebrow">STORAGE &amp; NET</span>
             <span class="tb-pill mono" id="telPing">-- ms</span>
           </div>
+          <div class="scroll-list compact-disks" id="telDisks">
+            <div class="empty-note">Waiting for disks…</div>
+          </div>
+          <div class="section-divider"></div>
           <div class="net-stats">
             <div><span class="eyebrow">DOWN</span><div class="net-num mono sky" id="telDown">--</div></div>
             <div><span class="eyebrow">UP</span><div class="net-num mono amber" id="telUp">--</div></div>
           </div>
           <div class="tel-meta mono" id="telLoss">Loss --% · Avg -- ms</div>
-          <div class="spark-wrap mid" id="telNetSpark"></div>
         </article>
 
-        <!-- Top Processes -->
-        <article class="card span-c4 span-r3 list-card">
+        <!-- Cols 1-12, Rows 4-6: Top 8 Processes (2-column grid) -->
+        <article class="card span-c12 span-r3 list-card">
           <div class="card-head">
-            <span class="eyebrow">PROCESSES</span>
-            <span class="tb-meta mono">TOP 6</span>
+            <span class="eyebrow">TOP PROCESSES</span>
+            <span class="tb-meta mono" id="telProcCount">SORTED BY RAM · TOP 8</span>
           </div>
-          <div class="proc-list" id="telProcs">
+          <div class="proc-grid" id="telProcs">
             <div class="empty-note">Open Telemetry to load…</div>
           </div>
         </article>
@@ -277,7 +285,7 @@
           </div>
         </article>
 
-        <!-- Full Control Deck -->
+        <!-- Full Control Deck (4x2) -->
         <article class="card span-c6 span-r3 deck-full-card">
           <div class="card-head">
             <span class="eyebrow">CONTROL DECK</span>
@@ -298,26 +306,46 @@
           </div>
         </article>
 
-        <!-- Expanded Pomodoro -->
+        <!-- Pomodoro Schedule Settings -->
         <article class="card span-c3 span-r3 pomo-full-card">
-          <div class="card-head">
-            <span class="eyebrow">POMODORO</span>
-            <span class="pomo-tag" id="pomoBigMode">FOCUS</span>
+          <div class="card-head tight">
+            <span class="eyebrow">SCHEDULE</span>
+            <span class="pomo-tag" id="pomoBigPhase">FOCUS</span>
           </div>
-          <div class="pomo-big mono" id="pomoBig">25:00</div>
+          <div class="pomo-big mono" id="pomoBig">--:--</div>
+          <div class="pomo-start-row">
+            <button type="button" class="mini-btn" id="pomoStartMinus" aria-label="Earlier 5m">-5m</button>
+            <button type="button" class="mini-btn mono grow" id="pomoStartVal" title="Tap to reset start to 08:25">08:25</button>
+            <button type="button" class="mini-btn" id="pomoStartPlus" aria-label="Later 5m">+5m</button>
+          </div>
           <div class="pomo-presets">
-            <button type="button" class="preset-btn active" data-min="25" data-label="FOCUS">25m</button>
-            <button type="button" class="preset-btn" data-min="50" data-label="DEEP">50m</button>
-            <button type="button" class="preset-btn" data-min="5" data-label="BREAK">5m</button>
+            <button type="button" class="preset-btn active" data-focus="25" data-break="5">25/5</button>
+            <button type="button" class="preset-btn" data-focus="50" data-break="10">50/10</button>
+            <button type="button" class="preset-btn" id="pomoBigAuto">AUTO</button>
           </div>
-          <div class="pomo-big-actions">
-            <button type="button" class="mini-btn primary grow" id="pomoBigToggle">Start</button>
-            <button type="button" class="mini-btn" id="pomoBigReset">Reset</button>
-          </div>
+          <button type="button" class="mini-btn primary full-w" id="pomoBigFullscreen">Fullscreen Focus</button>
         </article>
       </div>
     </section>
   </main>
+</div>
+
+<!-- Fullscreen Pomodoro Overlay -->
+<div class="pomo-overlay" id="pomoOverlay" hidden>
+  <div class="po-top">
+    <span class="pomo-tag po-badge" id="poPhase">FOCUS #1</span>
+    <span class="po-sched mono" id="poSched">AUTO 08:25 · 25/5</span>
+    <span class="po-clock mono" id="poClock">--:--</span>
+  </div>
+  <div class="po-center">
+    <div class="po-time mono" id="poTime">--:--</div>
+    <div class="progress-track po-track"><div class="progress-fill teal" id="poBar" style="width:0%"></div></div>
+  </div>
+  <div class="po-actions">
+    <button type="button" class="ap-btn allow" id="poToggle">Pause</button>
+    <button type="button" class="ap-btn" id="poAuto">Auto 08:25</button>
+    <button type="button" class="ap-btn" id="poExit">Exit</button>
+  </div>
 </div>
 
 <!-- Floating AI Approval Modal -->
