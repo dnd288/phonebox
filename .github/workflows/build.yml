@@ -61,8 +61,20 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-4.14.1-${{ runner.os }}
+      - name: Restore signing keystore
+        env:
+          PHONEBOX_KEYSTORE_BASE64: ${{ secrets.PHONEBOX_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$PHONEBOX_KEYSTORE_BASE64" ]; then
+            printf '%s' "$PHONEBOX_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.keystore"
+          fi
       - name: Check Android API compatibility and build debug APK
         working-directory: android
+        env:
+          PHONEBOX_STORE_FILE: ${{ runner.temp }}/release.keystore
+          PHONEBOX_STORE_PASSWORD: ${{ secrets.PHONEBOX_STORE_PASSWORD }}
+          PHONEBOX_KEY_ALIAS: ${{ secrets.PHONEBOX_KEY_ALIAS }}
+          PHONEBOX_KEY_PASSWORD: ${{ secrets.PHONEBOX_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           # one retry: the first run may still hit a network error while it downloads the Robolectric runtime
